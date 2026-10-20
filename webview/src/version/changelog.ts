@@ -15,6 +15,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: '0.2.6',
+    date: '2026-10-20',
+    content: {
+      en: `🐛 Fixes
+- Fix being unable to switch models in the chat window — the model picked in the input bar was always overridden by the active provider's default model (ANTHROPIC_MODEL). The model you select now takes effect: built-in Claude models are mapped through the provider's Sonnet / Opus / Haiku settings (falling back to the provider's main model), custom models are sent as-is, and the 1M context toggle is preserved
+- Fix the misleading wording and default template in the Codex provider dialog
+
+🔧 Improvements
+- Slim down the webview bundle (5.81 MB → 2.17 MB) by moving Mermaid and non-built-in code-highlight languages out of the single-file output, so the panel opens faster`,
+      zh: `🐛 修复
+- 修复无法在会话窗口切换模型的问题——此前输入栏里选择的模型始终被当前供应商的默认模型（ANTHROPIC_MODEL）覆盖。现在你选的模型会真正生效：内置 Claude 模型按供应商的 Sonnet / Opus / Haiku 映射发送（未配置映射时回退到供应商主模型），自定义模型原样发送，1M 上下文开关保持不变
+- 修正 Codex 供应商弹窗中误导性的文案与默认模板
+
+🔧 改进
+- 精简 webview 产物体积（5.81 MB → 2.17 MB）：Mermaid 与非内置代码高亮语言移出单文件产物，面板打开更快`,
+    },
+  },
+  {
     version: '0.2.5',
     date: '2026-09-12',
     content: {
