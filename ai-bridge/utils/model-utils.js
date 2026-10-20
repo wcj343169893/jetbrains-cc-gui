@@ -34,7 +34,8 @@ export function mapModelIdToSdkName(modelId) {
  * those values are written to ~/.claude/settings.json as ANTHROPIC_DEFAULT_*_MODEL env vars.
  * This function checks those settings and returns the mapped model name if configured.
  *
- * Priority: ANTHROPIC_MODEL (global override) > ANTHROPIC_DEFAULT_*_MODEL > original modelId
+ * Priority (Claude IDs only): ANTHROPIC_DEFAULT_*_MODEL > ANTHROPIC_MODEL > original modelId.
+ * Non-Claude IDs are returned unchanged.
  *
  * IMPORTANT: The `[1m]` suffix is controlled by the input modelId from the
  * webview, not by stale settings.env mappings.
@@ -60,9 +61,10 @@ export function resolveModelFromSettings(modelId, userEnv) {
     return requestHas1M ? `${base}[1m]` : base;
   };
 
-  // ANTHROPIC_MODEL is a global override that applies to all model types
-  if (userEnv.ANTHROPIC_MODEL && String(userEnv.ANTHROPIC_MODEL).trim()) {
-    return applySuffix(String(userEnv.ANTHROPIC_MODEL).trim());
+  // Non-Claude IDs (custom models, or a model already resolved by the host) are an
+  // explicit user choice: never let ANTHROPIC_MODEL or family mappings rewrite them.
+  if (!lowerModel.startsWith('claude-')) {
+    return modelId;
   }
 
   // Check model-specific env vars based on the internal model ID's type
@@ -85,8 +87,12 @@ export function resolveModelFromSettings(modelId, userEnv) {
       return applySuffix(String(mapped).trim());
     }
   }
-  // For non-Anthropic model IDs that don't contain 'opus'/'haiku'/'sonnet',
-  // skip mapping and use the original model ID as-is.
+  // ANTHROPIC_MODEL is the provider's main model: it only fills in for Claude
+  // families without a specific mapping, so switching models in the chat window
+  // still takes effect (it used to override every selection).
+  if (userEnv.ANTHROPIC_MODEL && String(userEnv.ANTHROPIC_MODEL).trim()) {
+    return applySuffix(String(userEnv.ANTHROPIC_MODEL).trim());
+  }
 
   // No mapping configured, use original model ID
   return modelId;

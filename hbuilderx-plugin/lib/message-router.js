@@ -21,6 +21,7 @@ const dependencyService = require('./dependency-service');
 const { CodexQuotaService, resolveAccessMode: resolveCodexAccessMode } = require('./codex-quota-service');
 const codexRuntime = require('./codex-runtime');
 const webviewAssets = require('./webview-assets');
+const { resolveSendModel } = require('./model-resolve');
 
 // ===== @文件补全（list_files）扫描参数 =====
 // 对齐 IDEA 版 FileSystemCollector 的硬编码跳过集 / 上限（含递归深度与单目录子项数）。
@@ -182,23 +183,19 @@ class MessageRouter {
     return this.providers.find((p) => p.id === this.activeProviderId) || null;
   }
 
-  /**
-   * 激活 provider 要发送的具体模型 id。
-   * 因 CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1 时 CLI 用宿主下发的 model，而非 settings 里的别名映射，
-   * 故这里取 provider env 里的具体模型（优先 ANTHROPIC_MODEL，否则 sonnet/opus/haiku 映射），
-   * 使 DeepSeek 等第三方端点收到它认识的模型 id（如 deepseek-v4-pro[1m]）。
-   */
-  _activeProviderModel() {
+  _activeProviderEnv() {
     const p = this._activeProvider();
-    const env = (p && p.settingsConfig && p.settingsConfig.env) || {};
-    if (typeof env !== 'object') return '';
-    return String(
-      env.ANTHROPIC_MODEL
-      || env.ANTHROPIC_DEFAULT_SONNET_MODEL
-      || env.ANTHROPIC_DEFAULT_OPUS_MODEL
-      || env.ANTHROPIC_DEFAULT_HAIKU_MODEL
-      || ''
-    );
+    const env = p && p.settingsConfig && p.settingsConfig.env;
+    return env && typeof env === 'object' ? env : null;
+  }
+
+  /**
+   * 本轮实际发送的 Claude 模型：会话窗口手动选择优先，provider env 只把内置 Claude 模型映射成端点认识的 id
+   * （如 deepseek-v4-pro[1m]，因 CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1 时 CLI 用宿主下发的 model）。
+   * 规则见 model-resolve.js。此前一律以 provider 主模型覆盖 UI 选择，导致无法在会话窗口切换模型。
+   */
+  _effectiveModel() {
+    return resolveSendModel(this.model, this._activeProviderEnv());
   }
 
   /**
@@ -1282,7 +1279,7 @@ class MessageRouter {
         this._persist({ model: this.model });
         this.bridge.callJs('onModelConfirmed', this.model, this.provider);
         // 模型变更后按新上下文窗口立即重算用量百分比（不必等下一条消息）
-        this.assembler.pushUsageForModel(this._activeProviderModel() || this.model);
+        this.assembler.pushUsageForModel(this._effectiveModel());
         break;
       case 'set_mode':
         this.permissionMode = content || this.permissionMode;
@@ -2049,7 +2046,7 @@ class MessageRouter {
       }
       const used = (usage.input_tokens || 0) + (usage.output_tokens || 0)
         + (usage.cache_read_input_tokens || 0) + (usage.cache_creation_input_tokens || 0);
-      this.assembler.setModel(this._activeProviderModel() || this.model);
+      this.assembler.setModel(this._effectiveModel());
       this.assembler._emitUsage(used);
       this.output.appendLine(`[router] 已恢复历史用量: ${used} tokens (model=${this.assembler.currentModel})`);
     } catch (e) {
@@ -2347,8 +2344,8 @@ class MessageRouter {
         runtimeSessionEpoch: this.runtimeSessionEpoch || '',
         cwd: effectiveCwd,
         permissionMode: payload.permissionMode || this.permissionMode,
-        // 模型优先级：payload.model（队列按难度自动选的模型）> 激活 provider 主模型 > UI 选择。
-        model: payload.model || this._activeProviderModel() || this.model || '',
+        // 模型优先级：payload.model（队列按难度自动选的模型）> UI 选择（经 provider 映射）> provider 主模型。
+        model: payload.model || this._effectiveModel() || '',
         openedFiles: null,
         agentPrompt: (payload.agent && payload.agent.prompt) || null,
         streaming: true,
@@ -2708,7 +2705,7 @@ class MessageRouter {
    * 中或未配置→当前模型。返回 { model, difficulty }。
    */
   _selectModelForTask(text) {
-    const base = this._activeProviderModel() || this.model || '';
+    const base = this._effectiveModel() || '';
     let cfg = null;
     try { cfg = this.hx.workspace.getConfiguration(); } catch (e) { cfg = null; }
     const get = (k) => { try { const v = cfg && cfg.get(k); return typeof v === 'string' ? v.trim() : ''; } catch (e) { return ''; } };

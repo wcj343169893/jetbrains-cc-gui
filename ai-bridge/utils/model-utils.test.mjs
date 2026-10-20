@@ -39,13 +39,22 @@ test('resolveModelFromSettings applies model-specific settings mapping', () => {
   assert.equal(resolveModelFromSettings('claude-haiku-4-5', env), 'glm-4.7-flash');
 });
 
-test('resolveModelFromSettings honors global ANTHROPIC_MODEL override', () => {
+test('resolveModelFromSettings: family mapping beats ANTHROPIC_MODEL, which fills unmapped families', () => {
+  // Regression: ANTHROPIC_MODEL used to override every selection, so switching
+  // models in the chat window had no effect.
   const env = {
-    ANTHROPIC_MODEL: 'override-everywhere',
-    ANTHROPIC_DEFAULT_SONNET_MODEL: 'ignored',
+    ANTHROPIC_MODEL: 'main-model',
+    ANTHROPIC_DEFAULT_SONNET_MODEL: 'sonnet-mapped',
   };
-  assert.equal(resolveModelFromSettings('claude-sonnet-4-6', env), 'override-everywhere');
-  assert.equal(resolveModelFromSettings('claude-opus-4-7', env), 'override-everywhere');
+  assert.equal(resolveModelFromSettings('claude-sonnet-4-6', env), 'sonnet-mapped');
+  assert.equal(resolveModelFromSettings('claude-opus-4-7', env), 'main-model');
+  assert.equal(resolveModelFromSettings('claude-fable-5', env), 'main-model');
+});
+
+test('resolveModelFromSettings keeps non-Claude IDs even when ANTHROPIC_MODEL is set', () => {
+  const env = { ANTHROPIC_MODEL: 'main-model' };
+  assert.equal(resolveModelFromSettings('deepseek-v4-flash', env), 'deepseek-v4-flash');
+  assert.equal(resolveModelFromSettings('deepseek-v4-pro[1m]', env), 'deepseek-v4-pro[1m]');
 });
 
 test('resolveModelFromSettings ignores empty / whitespace mapping values', () => {
